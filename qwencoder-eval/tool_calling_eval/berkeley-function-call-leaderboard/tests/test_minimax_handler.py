@@ -3,18 +3,21 @@ import os
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import ClassVar
 from unittest.mock import patch
 
+from bfcl_eval.constants.supported_models import SUPPORTED_MODELS
 from bfcl_eval.model_handler.api_inference.minimax import (
     MINIMAX_BASE_URLS,
     MiniMaxAnthropicHandler,
     MiniMaxHandler,
     MiniMaxOpenAIHandler,
+    _get_extra_body,
 )
 
 
 class _RequestCaptureHandler(BaseHTTPRequestHandler):
-    requests = []
+    requests: ClassVar[list] = []
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
@@ -76,7 +79,7 @@ class MiniMaxHandlerTest(unittest.TestCase):
                         "MINIMAX_REGION": region,
                     }
                     with patch.dict(os.environ, env, clear=True):
-                        handler = MiniMaxHandler("MiniMax-M3", 0.001)
+                        handler = MiniMaxHandler("MiniMax-M3.1-Flash", 0.001)
                     self.assertEqual(
                         str(handler.client.base_url).rstrip("/"), expected_url
                     )
@@ -145,6 +148,52 @@ class MiniMaxHandlerTest(unittest.TestCase):
             _RequestCaptureHandler.requests[1][1]["service_tier"], "standard"
         )
 
+    def test_m31_flash_defaults_for_each_api_format(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _RequestCaptureHandler)
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        host = f"http://127.0.0.1:{server.server_port}"
+
+        try:
+            openai_env = {
+                "MINIMAX_API_KEY": "test",
+                "MINIMAX_API_FORMAT": "openai",
+                "MINIMAX_BASE_URL": f"{host}/v1",
+            }
+            with patch.dict(os.environ, openai_env, clear=True):
+                openai_handler = MiniMaxHandler("MiniMax-M3.1-Flash", 0.001)
+                openai_handler.generate_with_backoff(
+                    model="MiniMax-M3.1-Flash",
+                    messages=[{"role": "user", "content": "test"}],
+                )
+                openai_handler.client.close()
+
+            anthropic_env = {
+                "MINIMAX_API_KEY": "test",
+                "MINIMAX_API_FORMAT": "anthropic",
+                "MINIMAX_BASE_URL": f"{host}/anthropic",
+            }
+            with patch.dict(os.environ, anthropic_env, clear=True):
+                anthropic_handler = MiniMaxHandler("MiniMax-M3.1-Flash", 0.001)
+                anthropic_handler.generate_with_backoff(
+                    model="MiniMax-M3.1-Flash",
+                    max_tokens=16,
+                    messages=[{"role": "user", "content": "test"}],
+                )
+                anthropic_handler.client.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            server_thread.join()
+
+        openai_request, anthropic_request = [
+            body for _, body in _RequestCaptureHandler.requests
+        ]
+        self.assertEqual(openai_request["thinking"], {"type": "adaptive"})
+        self.assertEqual(openai_request["reasoning_effort"], "max")
+        self.assertEqual(anthropic_request["thinking"], {"type": "adaptive"})
+        self.assertEqual(anthropic_request["output_config"], {"effort": "max"})
+
     def test_rejects_invalid_configuration(self):
         cases = (
             {"MINIMAX_API_FORMAT": "invalid"},
@@ -155,28 +204,41 @@ class MiniMaxHandlerTest(unittest.TestCase):
             },
         )
         for env in cases:
-            with self.subTest(env=env):
-                with patch.dict(
-                    os.environ, {"MINIMAX_API_KEY": "test", **env}, clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        MiniMaxHandler("MiniMax-M3", 0.001)
+            with (
+                self.subTest(env=env),
+                patch.dict(os.environ, {"MINIMAX_API_KEY": "test", **env}, clear=True),
+                self.assertRaises(ValueError),
+            ):
+                MiniMaxHandler("MiniMax-M3", 0.001)
 
-    def test_m27_thinking_cannot_be_changed(self):
+    def test_model_specific_thinking_and_effort_validation(self):
         for thinking in ("adaptive", "disabled"):
             with self.subTest(thinking=thinking):
-                env = {
-                    "MINIMAX_API_KEY": "test",
-                    "MINIMAX_THINKING": thinking,
-                }
+                env = {"MINIMAX_THINKING": thinking}
                 with patch.dict(os.environ, env, clear=True):
-                    handler = MiniMaxHandler("MiniMax-M2.7", 0.001)
-                    with self.assertRaisesRegex(ValueError, "always on"):
-                        handler.generate_with_backoff(
-                            model="MiniMax-M2.7",
-                            messages=[{"role": "user", "content": "test"}],
-                        )
-                    handler.client.close()
+                    self.assertEqual(
+                        _get_extra_body("MiniMax-M3", "openai")["thinking"],
+                        {"type": thinking},
+                    )
+
+        with (
+            patch.dict(os.environ, {"MINIMAX_THINKING": "disabled"}, clear=True),
+            self.assertRaisesRegex(ValueError, "always adaptive"),
+        ):
+            _get_extra_body("MiniMax-M3.1-Flash", "openai")
+
+        with (
+            patch.dict(os.environ, {"MINIMAX_REASONING_EFFORT": "high"}, clear=True),
+            self.assertRaisesRegex(ValueError, "only supported"),
+        ):
+            _get_extra_body("MiniMax-M3", "openai")
+
+    def test_supported_model_index_uses_current_minimax_models(self):
+        self.assertIn("MiniMax-M3.1-Flash", SUPPORTED_MODELS)
+        self.assertIn("MiniMax-M3.1-Flash-FC", SUPPORTED_MODELS)
+        self.assertIn("MiniMax-M3", SUPPORTED_MODELS)
+        self.assertIn("MiniMax-M3-FC", SUPPORTED_MODELS)
+        self.assertNotIn("MiniMax-M2.7", SUPPORTED_MODELS)
 
 
 if __name__ == "__main__":

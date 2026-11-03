@@ -46,21 +46,48 @@ def _get_base_url(api_format: str) -> str:
     return base_url
 
 
-def _get_extra_body(model_name: str) -> dict[str, Any]:
+MINIMAX_REASONING_EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+
+
+def _get_extra_body(model_name: str, api_format: str) -> dict[str, Any]:
     extra_body: dict[str, Any] = {}
+    is_flash = model_name.startswith("MiniMax-M3.1-Flash")
 
     thinking = os.getenv("MINIMAX_THINKING", "").lower()
     if thinking:
         if thinking not in {"adaptive", "disabled"}:
             raise ValueError("MINIMAX_THINKING must be 'adaptive' or 'disabled'.")
-        if model_name.startswith("MiniMax-M2.7"):
-            raise ValueError("MiniMax-M2.7 thinking is always on and cannot be changed.")
+        if is_flash and thinking != "adaptive":
+            raise ValueError("MiniMax-M3.1-Flash thinking is always adaptive.")
         extra_body["thinking"] = {"type": thinking}
+    elif is_flash:
+        extra_body["thinking"] = {"type": "adaptive"}
+
+    reasoning_effort = os.getenv("MINIMAX_REASONING_EFFORT", "").lower()
+    if reasoning_effort and reasoning_effort not in MINIMAX_REASONING_EFFORTS:
+        raise ValueError(
+            "MINIMAX_REASONING_EFFORT must be 'low', 'medium', 'high', "
+            "'xhigh', or 'max'."
+        )
+    if reasoning_effort and not is_flash:
+        raise ValueError(
+            "MINIMAX_REASONING_EFFORT is only supported by MiniMax-M3.1-Flash."
+        )
+    if is_flash:
+        reasoning_effort = reasoning_effort or "max"
+        if api_format == "openai":
+            extra_body["reasoning_effort"] = reasoning_effort
+        else:
+            extra_body["output_config"] = {"effort": reasoning_effort}
 
     service_tier = os.getenv("MINIMAX_SERVICE_TIER", "").lower()
     if service_tier:
         if service_tier not in {"standard", "priority"}:
             raise ValueError("MINIMAX_SERVICE_TIER must be 'standard' or 'priority'.")
+        if is_flash:
+            raise ValueError(
+                "MINIMAX_SERVICE_TIER is not supported by MiniMax-M3.1-Flash."
+            )
         extra_body["service_tier"] = service_tier
 
     return extra_body
@@ -78,7 +105,7 @@ class MiniMaxOpenAIHandler(OpenAICompletionsHandler):
     @override
     def generate_with_backoff(self, **kwargs):
         kwargs.pop("store", None)
-        extra_body = _get_extra_body(self.model_name)
+        extra_body = _get_extra_body(self.model_name, "openai")
         if extra_body:
             kwargs["extra_body"] = {**kwargs.get("extra_body", {}), **extra_body}
         return super().generate_with_backoff(**kwargs)
@@ -95,7 +122,7 @@ class MiniMaxAnthropicHandler(ClaudeHandler):
 
     @override
     def generate_with_backoff(self, **kwargs):
-        extra_body = _get_extra_body(self.model_name)
+        extra_body = _get_extra_body(self.model_name, "anthropic")
         if extra_body:
             kwargs["extra_body"] = {**kwargs.get("extra_body", {}), **extra_body}
         return super().generate_with_backoff(**kwargs)

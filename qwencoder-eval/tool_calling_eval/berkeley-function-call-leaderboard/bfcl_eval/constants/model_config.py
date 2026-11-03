@@ -92,9 +92,12 @@ class ModelConfig:
         model_handler (str): Handler name for invoking the model.
         input_price (Optional[float]): Flat USD price per million input tokens when applicable.
         output_price (Optional[float]): Flat USD price per million output tokens when applicable.
+        cache_read_price (Optional[float]): Flat USD price per million cached input tokens when applicable.
         context_window (Optional[int]): Maximum context window in tokens when known.
         input_modalities (tuple[str, ...]): Input modalities accepted by the model.
         thinking_modes (tuple[str, ...]): Thinking modes exposed by the provider.
+        reasoning_efforts (tuple[str, ...]): Supported reasoning effort levels.
+        default_reasoning_effort (Optional[str]): Default reasoning effort when applicable.
         is_fc_model (bool): True if this model is used in Function-Calling mode, otherwise False for Prompt-based mode.
         underscore_to_dot (bool): True if model does not support '.' in function names, in which case we will replace '.' with '_'. Currently this only matters for checker.  TODO: We should let the tool compilation step also take this into account.
 
@@ -111,9 +114,12 @@ class ModelConfig:
     # Prices are in USD per million tokens; open source models have None
     input_price: Optional[float] = None
     output_price: Optional[float] = None
+    cache_read_price: Optional[float] = None
     context_window: Optional[int] = None
     input_modalities: tuple[str, ...] = ("text",)
     thinking_modes: tuple[str, ...] = ()
+    reasoning_efforts: tuple[str, ...] = ()
+    default_reasoning_effort: Optional[str] = None
 
     # True if the model is in function-calling mode, False if in prompt mode
     is_fc_model: bool = True
@@ -172,15 +178,52 @@ api_inference_model_map = {
         is_fc_model=True,
         underscore_to_dot=True,
     ),
-    "MiniMax-M3": ModelConfig(
-        model_name="MiniMax-M3",
-        display_name="MiniMax-M3 (Prompt)",
-        url="https://platform.minimax.io/docs/guides/models-intro",
+    "MiniMax-M3.1-Flash": ModelConfig(
+        model_name="MiniMax-M3.1-Flash",
+        display_name="MiniMax-M3.1-Flash (Prompt)",
+        url="https://platform.minimax.io/docs/guides/models-intro.md",
         org="MiniMax",
         license="Proprietary",
         model_handler=MiniMaxHandler,
-        input_price=0.6,
-        output_price=2.4,
+        input_price=0.15,
+        output_price=0.6,
+        cache_read_price=0.015,
+        context_window=1000000,
+        input_modalities=("text", "image", "video"),
+        thinking_modes=("adaptive",),
+        reasoning_efforts=("low", "medium", "high", "xhigh", "max"),
+        default_reasoning_effort="max",
+        is_fc_model=False,
+        underscore_to_dot=False,
+    ),
+    "MiniMax-M3.1-Flash-FC": ModelConfig(
+        model_name="MiniMax-M3.1-Flash",
+        display_name="MiniMax-M3.1-Flash (FC)",
+        url="https://platform.minimax.io/docs/guides/models-intro.md",
+        org="MiniMax",
+        license="Proprietary",
+        model_handler=MiniMaxHandler,
+        input_price=0.15,
+        output_price=0.6,
+        cache_read_price=0.015,
+        context_window=1000000,
+        input_modalities=("text", "image", "video"),
+        thinking_modes=("adaptive",),
+        reasoning_efforts=("low", "medium", "high", "xhigh", "max"),
+        default_reasoning_effort="max",
+        is_fc_model=True,
+        underscore_to_dot=True,
+    ),
+    "MiniMax-M3": ModelConfig(
+        model_name="MiniMax-M3",
+        display_name="MiniMax-M3 (Prompt)",
+        url="https://platform.minimax.io/docs/guides/models-intro.md",
+        org="MiniMax",
+        license="Proprietary",
+        model_handler=MiniMaxHandler,
+        input_price=0.3,
+        output_price=1.2,
+        cache_read_price=0.06,
         context_window=1000000,
         input_modalities=("text", "image", "video"),
         thinking_modes=("adaptive", "disabled"),
@@ -190,45 +233,16 @@ api_inference_model_map = {
     "MiniMax-M3-FC": ModelConfig(
         model_name="MiniMax-M3",
         display_name="MiniMax-M3 (FC)",
-        url="https://platform.minimax.io/docs/guides/models-intro",
+        url="https://platform.minimax.io/docs/guides/models-intro.md",
         org="MiniMax",
         license="Proprietary",
         model_handler=MiniMaxHandler,
-        input_price=0.6,
-        output_price=2.4,
+        input_price=0.3,
+        output_price=1.2,
+        cache_read_price=0.06,
         context_window=1000000,
         input_modalities=("text", "image", "video"),
         thinking_modes=("adaptive", "disabled"),
-        is_fc_model=True,
-        underscore_to_dot=True,
-    ),
-    "MiniMax-M2.7": ModelConfig(
-        model_name="MiniMax-M2.7",
-        display_name="MiniMax-M2.7 (Prompt)",
-        url="https://platform.minimax.io/docs/guides/models-intro",
-        org="MiniMax",
-        license="Proprietary",
-        model_handler=MiniMaxHandler,
-        input_price=0.3,
-        output_price=1.2,
-        context_window=204800,
-        input_modalities=("text",),
-        thinking_modes=("always_on",),
-        is_fc_model=False,
-        underscore_to_dot=False,
-    ),
-    "MiniMax-M2.7-FC": ModelConfig(
-        model_name="MiniMax-M2.7",
-        display_name="MiniMax-M2.7 (FC)",
-        url="https://platform.minimax.io/docs/guides/models-intro",
-        org="MiniMax",
-        license="Proprietary",
-        model_handler=MiniMaxHandler,
-        input_price=0.3,
-        output_price=1.2,
-        context_window=204800,
-        input_modalities=("text",),
-        thinking_modes=("always_on",),
         is_fc_model=True,
         underscore_to_dot=True,
     ),
