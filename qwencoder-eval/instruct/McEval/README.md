@@ -20,7 +20,7 @@ Repository for paper "McEval: Massively Multilingual Code Evaluation"
 
 ### Environment
 
-Runtime environments for different programming languages could be found in [Environments](asserts/eval_env.png)
+Runtime environments for different programming languages could be found in [Environments](https://github.com/MCEVAL/McEval/blob/09dec129dd5756447227239b3e5b47e543c2e0fd/assets/eval_env.png)
 
 We recommend using Docker for evaluation, we have created a Docker image with all the necessary environments pre-installed.
 
@@ -40,19 +40,17 @@ docker attach mceval_dev
 ``` 
 
 ### Inference
-We provide some model inference codes, including torch and vllm implementations.
+The PyTorch and vLLM inference scripts are in the [upstream McEval repository](https://github.com/MCEVAL/McEval/tree/09dec129dd5756447227239b3e5b47e543c2e0fd/inference). Clone that repository separately and run the following commands from its `inference/` directory. Set the model and data paths in the selected script before running it.
 
-#### Inference with torch 
-Take the evaluation generation task as an example.
+#### Inference with PyTorch
+
 ```bash
-cd inference 
 bash scripts/inference_torch.sh
 ```
 
-#### Inference with vLLM(recommended)
-Take the evaluation generation task as an example.
+#### Inference with vLLM (recommended)
+
 ```bash
-cd inference 
 bash scripts/run_generation_vllm.sh
 ```
 
@@ -70,15 +68,16 @@ Place the data in the following folder structure, each file corresponds to the t
   - Java.jsonl
   ...
 ```
-You can use script [split_result.py](inference/split_result.py) to split inference results. 
+From the upstream McEval checkout's `inference/` directory, use [`split_result.py`](https://github.com/MCEVAL/McEval/blob/09dec129dd5756447227239b3e5b47e543c2e0fd/inference/split_result.py) to split the results. Create the output directory first.
 ```bash 
-python split_result --split_file <inference_result> --save_dir <save_dir>
+mkdir -p "$SAVE_DIR"
+python split_result.py --split_file "$INFERENCE_RESULT" --save_dir "$SAVE_DIR"
 ```
 
 (2) File Format 
 Each line in the file for each test language has the following format.
 The *raw_generation* field is the generated code.
-More examples can be found in [Evualute Data Format Examples](examples/evaluate/)
+More examples can be found in [evaluation data format examples](https://github.com/MCEVAL/McEval/tree/09dec129dd5756447227239b3e5b47e543c2e0fd/examples/evaluate)
 ```bash 
 {
     "task_id": "Lang/1",
@@ -95,9 +94,10 @@ More examples can be found in [Evualute Data Format Examples](examples/evaluate/
 
 
 #### Evaluate Generation Task
-Take the evaluation generation task as an example.
+Return to the Qwen3-Coder checkout root and run the bundled evaluator. Set the result and output paths in `eval_generation.sh` first.
+
 ```bash
-cd eval 
+cd qwencoder-eval/instruct/McEval/eval
 bash scripts/eval_generation.sh
 ```
 
