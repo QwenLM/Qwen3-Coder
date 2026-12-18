@@ -23,15 +23,17 @@ def estimate_pass_at_k(num_samples, num_correct, k):
     )
 
 
+def _passed(generation):
+    outcomes = np.asarray(generation)
+    return bool(outcomes.size and np.all(outcomes > 0))
+
+
 def compute_metrics_from_results(results, k_list=[1, 5]):
     total = []
     correct = []
     task_ids = []
     for task_id, res in results.items():
-        all_correct = []
-        for generation in res:
-            gen = np.array(generation)
-            all_correct.append(np.all(gen > 0))
+        all_correct = [_passed(generation) for generation in res]
         task_ids.append(task_id)
         total.append(len(all_correct))
         correct.append(sum(all_correct))
@@ -58,7 +60,7 @@ def extract_instance_results(results):
     for task_id, res in results.items():
         instance_wise_grades[task_id] = []
         for generation in res:
-            instance_wise_grades[task_id].append(all([g > 0 for g in generation]))
+            instance_wise_grades[task_id].append(_passed(generation))
 
     instance_wise_grades = [
         v for _, v in sorted(instance_wise_grades.items(), key=lambda item: item[0])
