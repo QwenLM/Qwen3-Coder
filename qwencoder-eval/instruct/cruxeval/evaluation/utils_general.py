@@ -13,12 +13,10 @@ def evaluate_score(args):
     execution_results = []
     for g in gs:
         if mode == "input" and "f(" not in g:
-            pass
+            execution_results.append(False)
         elif mode == "output" and f"f({i})" in g:
-            pass
+            execution_results.append(False)
         else:
             code_to_execute = f"{c}\nassert {o} == {g}"
             execution_results.append(check_correctness(code_to_execute, 3))
-    if True not in execution_results:
-        execution_results = [False] * len(gs)
     return execution_results
