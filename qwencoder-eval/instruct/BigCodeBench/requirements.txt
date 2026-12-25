@@ -7,7 +7,7 @@ datetime==5.5
 datasets==2.19.1
 Django==4.2.7
 dnspython==2.6.1
-docxtpl==0.11.5
+docform>=1.1.0
 Faker==20.1.0
 fire>=0.6.0
 flask_login==0.6.3
